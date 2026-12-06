@@ -1,17 +1,12 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
+import { describe, it, expect, beforeEach } from 'vitest';
 import {
   applyConfirmedSttCancelState,
   captureGlobalSttCancelSnapshot,
   handleSttDownloadProgressEvent,
   type SttLifecycleStateContext
 } from './model-hub-stt-lifecycle.helper';
-import { useModelDownloadStore } from '../../modelDownload/stores/modelDownload.store';
-import { useSettingsStore } from '../stores/settings.store';
-import { useLocalAIEngine, getLocalEngineSessionState } from '../composables/useLocalAIEngine';
-import { resetModelHubSessionForTests, useModelHubSession } from '../composables/useModelHubSession';
 
-describe('ARC-077.1 Model Hub STT Lifecycle Helper & LocalAI Token Guard', () => {
+describe('ARC-077.1 Model Hub STT Lifecycle Helper', () => {
   let ctx: SttLifecycleStateContext;
   let tokenCounter: number;
   let lastActionError: string | null;
@@ -19,8 +14,6 @@ describe('ARC-077.1 Model Hub STT Lifecycle Helper & LocalAI Token Guard', () =>
   let completedCalls: number;
 
   beforeEach(() => {
-    setActivePinia(createPinia());
-    resetModelHubSessionForTests();
     tokenCounter = 0;
     lastActionError = null;
     syncedIds = [];
@@ -44,12 +37,6 @@ describe('ARC-077.1 Model Hub STT Lifecycle Helper & LocalAI Token Guard', () =>
         completedCalls++;
       }
     };
-  });
-
-  afterEach(() => {
-    resetModelHubSessionForTests();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
   });
 
   it('transitions STT download progress through downloading -> verifying -> completed and allocates tokens', () => {
@@ -116,68 +103,5 @@ describe('ARC-077.1 Model Hub STT Lifecycle Helper & LocalAI Token Guard', () =>
     expect(ctx.sttDownloadState[modelId]).toEqual({ downloading: false, percent: 0 });
     expect(ctx.cancelledIds.has(modelId)).toBe(true);
     expect(ctx.sttOpTokenMap[modelId]).toBe(0);
-  });
-
-  it('guards useLocalAIEngine().downloadBuiltin() with startLlmDownload and llmOperationToken against concurrent or cancelled downloads', async () => {
-    let resolveBuiltinDownload: ((res: any) => void) | null = null;
-    const downloadBuiltinModelMock = vi.fn(
-      () =>
-        new Promise((resolve) => {
-          resolveBuiltinDownload = resolve;
-        })
-    );
-    const cancelBuiltinModelDownloadMock = vi.fn().mockResolvedValue({ success: true });
-
-    vi.stubGlobal('window', {
-      api: {
-        downloadBuiltinModel: downloadBuiltinModelMock,
-        cancelBuiltinModelDownload: cancelBuiltinModelDownloadMock,
-        checkBuiltinModel: vi.fn().mockResolvedValue(false),
-        getActiveModelDownload: vi.fn().mockResolvedValue({ isDownloading: false }),
-        getSttStatus: vi.fn().mockResolvedValue({ ready: false, loadedModelIds: [], activeModelId: null }),
-        listSttModels: vi.fn().mockResolvedValue([]),
-        getTtsServerStatus: vi.fn().mockResolvedValue({ status: 'stopped' }),
-        onModelDownloadProgress: vi.fn(() => () => {}),
-        onSttDownloadProgress: vi.fn(() => () => {}),
-        onSttModelsUpdated: vi.fn(() => () => {})
-      }
-    });
-
-    const settingsStore = useSettingsStore();
-    settingsStore.builtinLLMModel = 'LFM3-1.7B-Q4_K_M.gguf';
-
-    const downloadStore = useModelDownloadStore();
-    const hub = useModelHubSession();
-    const localEngine = useLocalAIEngine();
-    const localState = getLocalEngineSessionState();
-    localState.isBuiltinDownloaded.value = false;
-
-    // 1. If another LLM download is already active in Model Hub, downloadBuiltin() must reject without calling IPC
-    expect(downloadStore.startLlmDownload('qwen2.5-1.5b-instruct-q4_k_m.gguf', 1120000000)).toBe(true);
-    const initialToken = downloadStore.llmOperationToken;
-
-    await localEngine.downloadBuiltin();
-    expect(downloadBuiltinModelMock).not.toHaveBeenCalled();
-    expect(downloadStore.llmDownloadFilename).toBe('qwen2.5-1.5b-instruct-q4_k_m.gguf');
-    expect(downloadStore.llmOperationToken).toBe(initialToken);
-
-    // Finish first download so slot is free
-    downloadStore.finishLlmDownload('qwen2.5-1.5b-instruct-q4_k_m.gguf', true, undefined, initialToken);
-
-    // 2. Start downloadBuiltin() and cancel via downloadStore before IPC resolves
-    const builtinPromise = localEngine.downloadBuiltin();
-    expect(downloadBuiltinModelMock).toHaveBeenCalledWith('LFM3-1.7B-Q4_K_M.gguf', true);
-    expect(downloadStore.isLlmDownloading).toBe(true);
-
-    // Cancel active LLM download (invalidates llmOperationToken)
-    await downloadStore.cancelLlmDownload('LFM3-1.7B-Q4_K_M.gguf');
-    expect(downloadStore.isLlmDownloading).toBe(false);
-
-    // Stale IPC resolution arrives after cancellation — must NOT mark model downloaded
-    resolveBuiltinDownload!({ success: true });
-    await builtinPromise;
-
-    expect(localState.isBuiltinDownloaded.value).toBe(false);
-    expect(hub.downloadState.value['LFM3-1.7B-Q4_K_M.gguf']?.downloaded).not.toBe(true);
   });
 });

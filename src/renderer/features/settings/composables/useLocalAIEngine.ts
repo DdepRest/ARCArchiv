@@ -19,6 +19,7 @@ const hasProbedBuiltin = ref(false);
 const builtinCheckError = ref<string | null>(null);
 const downloadingBuiltin = ref(false);
 const verifiedInference = ref<VerifiedLocalInference | null>(null);
+let activeBuiltinDownloadOpToken = 0;
 
 export function getLocalEngineSessionState() {
   return {
@@ -159,6 +160,7 @@ export function useLocalAIEngine() {
     const modelId = settingsStore.builtinLLMModel;
     if (!downloadStore.startLlmDownload(modelId, computedModelSizeEstimate.value)) return;
     const opToken = downloadStore.llmOperationToken;
+    activeBuiltinDownloadOpToken = opToken;
 
     downloadingBuiltin.value = true;
     try {
@@ -169,12 +171,11 @@ export function useLocalAIEngine() {
         hubSession.downloadState.value[modelId] = { downloaded: true };
         downloadStore.finishLlmDownload(modelId, true, undefined, opToken);
         await hubSession.checkAllStatuses();
-      } else if (res?.cancelled) {
-        downloadStore.finishLlmDownload(modelId, false, undefined, opToken);
-      } else if (res && res.error) {
-        console.error('Builtin model download failed:', res.error);
-        testInferenceError.value = res.error;
-        downloadStore.updateProgress(0, 0, modelId, res.error, opToken);
+      } else if (res) {
+        const errMsg = res.error || 'Ошибка скачивания GGUF модели';
+        console.error('Builtin model download failed:', errMsg);
+        testInferenceError.value = errMsg;
+        downloadStore.updateProgress(0, 0, modelId, errMsg, opToken);
       }
     } catch (e: any) {
       console.error('Failed to download builtin model:', e);
@@ -183,8 +184,13 @@ export function useLocalAIEngine() {
       testInferenceError.value = errMsg;
       downloadStore.updateProgress(0, 0, modelId, errMsg, opToken);
     } finally {
-      downloadingBuiltin.value = false;
-      checkBuiltin();
+      if (activeBuiltinDownloadOpToken === opToken) {
+        activeBuiltinDownloadOpToken = 0;
+        downloadingBuiltin.value = false;
+        if (!downloadStore.isLlmDownloading) {
+          checkBuiltin();
+        }
+      }
     }
   };
 
