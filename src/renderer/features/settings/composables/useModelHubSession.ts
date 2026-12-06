@@ -8,6 +8,9 @@ import {
   isSttVerificationCancellable, normalizeSttQuantId, normalizeValidSttQuantId,
   type QuantCompatibility, type DiskCheckStatus, type TtsVerificationStatus, type QuantIntegrityInfo
 } from '../logic/model-hub-state.helper';
+import {
+  applyConfirmedSttCancelState, captureGlobalSttCancelSnapshot, handleSttDownloadProgressEvent
+} from '../logic/model-hub-stt-lifecycle.helper';
 
 export {
   getQuantCompatibility, isSttVerificationCancellable, normalizeSttQuantId, normalizeValidSttQuantId,
@@ -65,6 +68,19 @@ export function useModelHubSession() {
       active: activeModelIds.value.has(id), consentRequired: opts?.consentRequired
     });
   };
+
+  const getSttLifecycleContext = () => ({
+    sttDownloadState: sttDownloadState.value,
+    verifyingIds: verifyingIds.value,
+    cancelledIds: cancelledIds.value,
+    quantErrorMap: quantErrorMap.value,
+    downloadState: downloadState.value,
+    sttOpTokenMap: sttOpTokenMap.value,
+    allocateSttOpToken: () => ++sttOpCounter,
+    setDownloadActionError: (msg: string) => { downloadActionError.value = msg; },
+    syncQuantSnapshot: (id: string) => syncQuantSnapshot(id),
+    onCompleted: () => { checkAllStatuses(); }
+  });
 
   const applySttModelsList = (stts: any[], isPendingList = false) => {
     for (const stt of stts) {
@@ -124,37 +140,7 @@ export function useModelHubSession() {
 
     if (typeof (window.api as any).onSttDownloadProgress === 'function') {
       (window.api as any).onSttDownloadProgress((data: any) => {
-        const targetId = normalizeValidSttQuantId(data?.modelId);
-        if (!targetId) return;
-        const status = data?.status;
-        if (status !== 'downloading' && status !== 'verifying' && status !== 'completed' && status !== 'cancelled' && status !== 'error') return;
-        const prevPercent = sttDownloadState.value[targetId]?.percent ?? 0;
-        const nextPercent = Number.isFinite(data.percent) ? data.percent : prevPercent;
-
-        if (status === 'downloading') {
-          if (!sttDownloadState.value[targetId]?.downloading || !sttOpTokenMap.value[targetId]) sttOpTokenMap.value[targetId] = ++sttOpCounter;
-          sttDownloadState.value[targetId] = { downloading: true, percent: Number.isFinite(data.percent) ? data.percent : 0, error: undefined };
-          verifyingIds.value.delete(targetId); cancelledIds.value.delete(targetId); delete quantErrorMap.value[targetId];
-        } else if (status === 'verifying') {
-          if (!sttOpTokenMap.value[targetId]) sttOpTokenMap.value[targetId] = ++sttOpCounter;
-          sttDownloadState.value[targetId] = { downloading: false, percent: nextPercent, error: undefined };
-          verifyingIds.value.add(targetId); cancelledIds.value.delete(targetId); delete quantErrorMap.value[targetId];
-        } else if (status === 'completed') {
-          sttOpTokenMap.value[targetId] = 0; sttDownloadState.value[targetId] = { downloading: false, percent: 100, error: undefined };
-          verifyingIds.value.delete(targetId); cancelledIds.value.delete(targetId); delete quantErrorMap.value[targetId];
-          downloadState.value[targetId] = { downloaded: true };
-          checkAllStatuses();
-        } else if (status === 'cancelled') {
-          sttOpTokenMap.value[targetId] = 0; sttDownloadState.value[targetId] = { downloading: false, percent: 0, error: undefined };
-          verifyingIds.value.delete(targetId); cancelledIds.value.add(targetId); delete quantErrorMap.value[targetId];
-        } else if (status === 'error') {
-          sttOpTokenMap.value[targetId] = 0;
-          const errMsg = data.error || 'Ошибка скачивания STT модели';
-          sttDownloadState.value[targetId] = { downloading: false, percent: nextPercent, error: data.error || 'Ошибка скачивания STT' };
-          verifyingIds.value.delete(targetId); cancelledIds.value.delete(targetId);
-          quantErrorMap.value[targetId] = errMsg; downloadActionError.value = errMsg;
-        }
-        syncQuantSnapshot(targetId);
+        handleSttDownloadProgressEvent(getSttLifecycleContext(), data);
       });
     }
 
@@ -244,20 +230,6 @@ export function useModelHubSession() {
     return 0;
   };
 
-  const applyConfirmedSttCancel = (id: string, allowIdlePiniaTarget = false, expectedToken?: number) => {
-    if (expectedToken !== undefined && (sttOpTokenMap.value[id] ?? 0) !== expectedToken) return;
-    if (sttDownloadState.value[id]?.downloading === true) {
-      sttOpTokenMap.value[id] = 0; sttDownloadState.value[id] = { downloading: false, percent: 0 };
-      cancelledIds.value.add(id); delete quantErrorMap.value[id]; syncQuantSnapshot(id);
-    } else if (verifyingIds.value.has(id) && isSttVerificationCancellable(id)) {
-      sttOpTokenMap.value[id] = 0; verifyingIds.value.delete(id); sttDownloadState.value[id] = { downloading: false, percent: 0 };
-      cancelledIds.value.add(id); delete quantErrorMap.value[id]; syncQuantSnapshot(id);
-    } else if (allowIdlePiniaTarget && !verifyingIds.value.has(id) && !downloadState.value[id]?.downloaded && !quantErrorMap.value[id]) {
-      sttOpTokenMap.value[id] = 0; sttDownloadState.value[id] = { downloading: false, percent: 0 };
-      cancelledIds.value.add(id); syncQuantSnapshot(id);
-    }
-  };
-
   const cancelActiveDownload = async (modelId?: string) => {
     downloadActionError.value = null;
     const api = typeof window !== 'undefined' ? (window.api as any) : undefined;
@@ -274,19 +246,17 @@ export function useModelHubSession() {
         if (isCurrentPiniaSttTarget) confirmed = await downloadStore.cancelDownload(rawArg);
         else if (typeof api?.cancelSttDownload === 'function') confirmed = isIpcCancelConfirmed(await api.cancelSttDownload(rawArg));
       } catch (e) { console.warn('Targeted STT cancellation failed:', e); }
-      if (confirmed) applyConfirmedSttCancel(targetId, isCurrentPiniaSttTarget, capturedToken);
+      if (confirmed) applyConfirmedSttCancelState(getSttLifecycleContext(), targetId, isCurrentPiniaSttTarget, capturedToken);
       return;
     }
 
     if (isGlobalSttCancelInFlight) return;
     const hasCapturedLlm = Boolean(downloadStore.hasActiveLlmDownload);
     const capturedLlmFilename = downloadStore.activeLlmDownloadFilename, capturedLlmToken = downloadStore.llmOperationToken;
-    const capturedActiveSttIds = Object.keys(sttDownloadState.value).filter((k) => sttDownloadState.value[k]?.downloading);
-    const capturedCancellableVerifyingIds = Array.from(verifyingIds.value).filter((id) => isSttVerificationCancellable(id));
-    const capturedPiniaSttId = downloadStore.isDownloading && downloadStore.taskType === 'stt-download' ? normalizeValidSttQuantId(downloadStore.currentFilename) : null;
-    const capturedSttCandidates = new Set<string>([...capturedActiveSttIds, ...capturedCancellableVerifyingIds, ...(capturedPiniaSttId ? [capturedPiniaSttId] : [])]);
-    const capturedSttTokens: Record<string, number> = {};
-    for (const id of capturedSttCandidates) capturedSttTokens[id] = sttOpTokenMap.value[id] ?? 0;
+    const { capturedPiniaSttId, capturedSttCandidates, capturedSttTokens } = captureGlobalSttCancelSnapshot(
+      getSttLifecycleContext(),
+      downloadStore
+    );
 
     isGlobalSttCancelInFlight = true;
     try {
@@ -310,7 +280,7 @@ export function useModelHubSession() {
                   normalizeValidSttQuantId(downloadStore.currentFilename) === id && (sttOpTokenMap.value[id] ?? 0) === capturedSttTokens[id]) {
                 downloadStore.finishSttDownload(id, false);
               }
-              applyConfirmedSttCancel(id, id === capturedPiniaSttId, capturedSttTokens[id]);
+              applyConfirmedSttCancelState(getSttLifecycleContext(), id, id === capturedPiniaSttId, capturedSttTokens[id]);
             } catch (e) { console.warn('Targeted global STT cancellation failed:', e); }
           })());
         }

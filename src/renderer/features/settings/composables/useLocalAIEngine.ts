@@ -123,9 +123,7 @@ export function useLocalAIEngine() {
       checkingBuiltin.value = true;
       isBuiltinDownloaded.value = false;
       try {
-        isBuiltinDownloaded.value = Boolean(
-          await (window.api as any).checkBuiltinModel(settingsStore.builtinLLMModel)
-        );
+        isBuiltinDownloaded.value = Boolean(await (window.api as any).checkBuiltinModel(settingsStore.builtinLLMModel));
       } catch (e: any) {
         console.error('Failed to check builtin model:', e);
         builtinCheckError.value = e?.message || 'Ошибка проверки файлов GGUF';
@@ -141,41 +139,52 @@ export function useLocalAIEngine() {
       hasProbedBuiltin.value = true;
       isBuiltinDownloaded.value = false;
       builtinCheckError.value = 'Проверка файлов недоступна вне Electron';
-      if (verifiedInference.value?.engine === 'builtin') {
-        verifiedInference.value = null;
-      }
+      if (verifiedInference.value?.engine === 'builtin') verifiedInference.value = null;
     }
   };
 
   const downloadBuiltin = async () => {
     testInferenceError.value = '';
     testInferenceOutput.value = '';
-
     hubSession.ensureGlobalListeners();
-    downloadStore.updateProgress(0, computedModelSizeEstimate.value, settingsStore.builtinLLMModel);
 
-    if (typeof window !== 'undefined' && window.api && (window.api as any).downloadBuiltinModel) {
-      downloadingBuiltin.value = true;
-      try {
-        const res = await (window.api as any).downloadBuiltinModel(settingsStore.builtinLLMModel, true);
-        if (res && res.success) {
-          isBuiltinDownloaded.value = true;
-        } else if (res && res.error) {
-          console.error('Builtin model download failed:', res.error);
-          testInferenceError.value = res.error;
-        }
-      } catch (e: any) {
-        console.error('Failed to download builtin model:', e);
-        testInferenceError.value = e?.message || String(e);
-      } finally {
-        downloadingBuiltin.value = false;
-        checkBuiltin();
-      }
-    } else {
+    if (typeof window === 'undefined' || !window.api || !(window.api as any).downloadBuiltinModel) {
       testInferenceError.value =
         settingsStore.language === 'EN'
           ? 'Model downloading is available in the Desktop Electron application.'
           : 'Скачивание GGUF моделей доступно в десктопном приложении A.R.C.';
+      return;
+    }
+
+    const modelId = settingsStore.builtinLLMModel;
+    if (!downloadStore.startLlmDownload(modelId, computedModelSizeEstimate.value)) return;
+    const opToken = downloadStore.llmOperationToken;
+
+    downloadingBuiltin.value = true;
+    try {
+      const res = await (window.api as any).downloadBuiltinModel(modelId, true);
+      if (downloadStore.llmOperationToken !== opToken) return;
+      if (res && res.success) {
+        isBuiltinDownloaded.value = true;
+        hubSession.downloadState.value[modelId] = { downloaded: true };
+        downloadStore.finishLlmDownload(modelId, true, undefined, opToken);
+        await hubSession.checkAllStatuses();
+      } else if (res?.cancelled) {
+        downloadStore.finishLlmDownload(modelId, false, undefined, opToken);
+      } else if (res && res.error) {
+        console.error('Builtin model download failed:', res.error);
+        testInferenceError.value = res.error;
+        downloadStore.updateProgress(0, 0, modelId, res.error, opToken);
+      }
+    } catch (e: any) {
+      console.error('Failed to download builtin model:', e);
+      if (downloadStore.llmOperationToken !== opToken) return;
+      const errMsg = e?.message || String(e);
+      testInferenceError.value = errMsg;
+      downloadStore.updateProgress(0, 0, modelId, errMsg, opToken);
+    } finally {
+      downloadingBuiltin.value = false;
+      checkBuiltin();
     }
   };
 
@@ -251,14 +260,11 @@ export function useLocalAIEngine() {
     }
   };
 
-  watch(
-    () => settingsStore.builtinLLMModel,
-    () => {
-      checkBuiltin();
-      testInferenceOutput.value = '';
-      testInferenceError.value = '';
-    }
-  );
+  watch(() => settingsStore.builtinLLMModel, () => {
+    checkBuiltin();
+    testInferenceOutput.value = '';
+    testInferenceError.value = '';
+  });
 
   const computedBuiltinDesc = computed(() => {
     const isEn = settingsStore.language === 'EN';
@@ -282,25 +288,15 @@ export function useLocalAIEngine() {
         ? 'Ultra-lightweight Qwen2.5-0.5B model. Fast execution and minimal RAM usage (~398 MB).'
         : 'Ультра-легкая модель Qwen2.5 (0.5B). Высокая скорость работы и минимальные требования к ОЗУ (~398 МБ).';
     }
-    return isEn
-      ? 'A legacy lightweight Qwen1.5-0.5B model running inside your memory.'
-      : 'Устаревшая легкая модель Qwen1.5-0.5B.';
+    return isEn ? 'A legacy lightweight Qwen1.5-0.5B model running inside your memory.' : 'Устаревшая легкая модель Qwen1.5-0.5B.';
   });
 
   const computedDownloadBtnText = computed(() => {
     const isEn = settingsStore.language === 'EN';
-    if (settingsStore.builtinLLMModel === 'LFM3-1.7B-Q4_K_M.gguf') {
-      return isEn ? 'DOWNLOAD LFM 3 (1.7B) MODEL (~1.1 GB)' : 'СКАЧАТЬ МОДЕЛЬ LFM 3 (1.7Б) (~1.1 ГБ)';
-    }
-    if (settingsStore.builtinLLMModel === 'qwen2.5-1.5b-instruct-q4_k_m.gguf') {
-      return isEn ? 'DOWNLOAD QWEN2.5 (1.5B) MODEL (~1.1 GB)' : 'СКАЧАТЬ МОДЕЛЬ QWEN2.5 (1.5Б) (~1.1 ГБ)';
-    }
-    if (settingsStore.builtinLLMModel === 'qwen2.5-3b-instruct-q4_k_m.gguf') {
-      return isEn ? 'DOWNLOAD QWEN2.5 (3B) MODEL (~2.1 GB)' : 'СКАЧАТЬ МОДЕЛЬ QWEN2.5 (3Б) (~2.1 ГБ)';
-    }
-    if (settingsStore.builtinLLMModel === 'qwen2.5-0.5b-instruct-q4_k_m.gguf') {
-      return isEn ? 'DOWNLOAD QWEN2.5 (0.5B) MODEL (398 MB)' : 'СКАЧАТЬ МОДЕЛЬ QWEN2.5 (0.5Б) (398 МБ)';
-    }
+    if (settingsStore.builtinLLMModel === 'LFM3-1.7B-Q4_K_M.gguf') return isEn ? 'DOWNLOAD LFM 3 (1.7B) MODEL (~1.1 GB)' : 'СКАЧАТЬ МОДЕЛЬ LFM 3 (1.7Б) (~1.1 ГБ)';
+    if (settingsStore.builtinLLMModel === 'qwen2.5-1.5b-instruct-q4_k_m.gguf') return isEn ? 'DOWNLOAD QWEN2.5 (1.5B) MODEL (~1.1 GB)' : 'СКАЧАТЬ МОДЕЛЬ QWEN2.5 (1.5Б) (~1.1 ГБ)';
+    if (settingsStore.builtinLLMModel === 'qwen2.5-3b-instruct-q4_k_m.gguf') return isEn ? 'DOWNLOAD QWEN2.5 (3B) MODEL (~2.1 GB)' : 'СКАЧАТЬ МОДЕЛЬ QWEN2.5 (3Б) (~2.1 ГБ)';
+    if (settingsStore.builtinLLMModel === 'qwen2.5-0.5b-instruct-q4_k_m.gguf') return isEn ? 'DOWNLOAD QWEN2.5 (0.5B) MODEL (398 MB)' : 'СКАЧАТЬ МОДЕЛЬ QWEN2.5 (0.5Б) (398 МБ)';
     return isEn ? 'DOWNLOAD BUILT-IN MODEL (350 MB)' : 'СКАЧАТЬ ВСТРОЕННУЮ МОДЕЛЬ (350 МБ)';
   });
 
@@ -322,9 +318,7 @@ export function useLocalAIEngine() {
       builtinEngine: isEn ? 'BUILT-IN ENGINE (Transformers.js)' : 'ВСТРОЕННЫЙ ДВИЖОК',
       builtinDesc: computedBuiltinDesc.value,
       ollamaEngine: isEn ? 'EXTERNAL OLLAMA ENGINE' : 'ВНЕШНИЙ ДВИЖОК OLLAMA',
-      ollamaDesc: isEn
-        ? 'High performance execution for Llama 3.2, DeepSeek-R1, Gemma.'
-        : 'Высокая производительность для Llama 3.2, DeepSeek-R1, Gemma.',
+      ollamaDesc: isEn ? 'High performance execution for Llama 3.2, DeepSeek-R1, Gemma.' : 'Высокая производительность для Llama 3.2, DeepSeek-R1, Gemma.',
       modelStatus: isEn ? 'CACHE STATUS' : 'СТАТУС КЭША',
       notInstalled: isEn ? 'NOT INSTALLED' : 'НЕ УСТАНОВЛЕНА',
       readyActive: isEn ? 'CACHED & READY' : 'КЭШИРОВАНА И АКТИВНА',
@@ -337,9 +331,7 @@ export function useLocalAIEngine() {
       ollamaOnline: isEn ? 'ONLINE' : 'ОНЛАЙН',
       ollamaOffline: isEn ? 'OFFLINE' : 'ОФЛАЙН',
       selectModel: isEn ? 'ACTIVE OLLAMA MODEL' : 'ВЫБРАННАЯ МОДЕЛЬ OLLAMA',
-      ollamaWarning: isEn
-        ? 'Verify model is installed via: ollama run <model>'
-        : 'Убедитесь, что модель установлена через консоль: ollama run <model>',
+      ollamaWarning: isEn ? 'Verify model is installed via: ollama run <model>' : 'Убедитесь, что модель установлена через консоль: ollama run <model>',
       useThisEngine: isEn ? 'ACTIVATE THIS ENGINE' : 'АКТИВИРОВАТЬ ЭТОТ ДВИЖОК',
       activeEngine: isEn ? 'ACTIVE ENGINE' : 'АКТИВНЫЙ ДВИЖОК',
       downloading: isEn ? 'DOWNLOADING...' : 'СКАЧИВАНИЕ...',
@@ -368,27 +360,10 @@ export function useLocalAIEngine() {
   });
 
   return {
-    settingsStore,
-    downloadStore,
-    isOllamaOnline,
-    checkingOllama,
-    isBuiltinDownloaded,
-    checkingBuiltin,
-    builtinCheckError,
-    downloadingBuiltin,
-    lastOllamaModel,
-    verifiedInference,
-    isCurrentTargetVerified,
-    isTargetVerified,
-    isRunningTestInference,
-    testInferenceOutput,
-    testInferenceError,
-    translations,
-    computedModelSizeEstimate,
-    formatBytes,
-    checkOllama,
-    checkBuiltin,
-    downloadBuiltin,
-    runTestInference
+    settingsStore, downloadStore, isOllamaOnline, checkingOllama, isBuiltinDownloaded,
+    checkingBuiltin, builtinCheckError, downloadingBuiltin, lastOllamaModel, verifiedInference,
+    isCurrentTargetVerified, isTargetVerified, isRunningTestInference, testInferenceOutput,
+    testInferenceError, translations, computedModelSizeEstimate, formatBytes, checkOllama,
+    checkBuiltin, downloadBuiltin, runTestInference
   };
 }
