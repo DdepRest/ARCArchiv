@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { DatabaseService, JSONDatabase } from './database';
+import { DatabaseService, JSONDatabase, JSONStatement } from './database';
 import {
   DatabaseSafeModeError,
   classifySqliteError,
@@ -38,6 +38,7 @@ describe('JSONStatement and JSONDatabase', () => {
     db.exec('CREATE TABLE IF NOT EXISTS test_table (id TEXT PRIMARY KEY, name TEXT)');
 
     const insertStmt = db.prepare('INSERT INTO test_table (id, name) VALUES (?, ?)');
+    expect(insertStmt).toBeInstanceOf(JSONStatement);
     const result = insertStmt.run('1', 'Test Name');
     expect(result.changes).toBe(1);
 
