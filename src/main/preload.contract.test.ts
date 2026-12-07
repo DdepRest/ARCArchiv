@@ -1,13 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type {
-  AiProviderConfig,
-  ArcPreloadApi,
-  DialogMessageRecord,
-  DialogSessionRecord,
-  PreloadUnsubscribe,
-  SkillRecord,
-  UiToastSeverity
-} from '../shared/types/preload';
+import type { SystemInfo } from '../shared/types/ipc';
+import type { AiProviderConfig, ArcPreloadApi, DialogMessageRecord, DialogSessionRecord, PreloadUnsubscribe, SkillRecord, UiToastSeverity } from '../shared/types/preload';
 import { plain } from './preload-utils';
 
 let exposedApi: ArcPreloadApi = {} as ArcPreloadApi;
@@ -674,10 +667,11 @@ describe('Preload Bridge Public Contract & Modular Composition (ARC-077.3)', () 
     >();
 
     // System & Tasks/Files domains
+    expectTypeOf(exposedApi.getSystemInfo).toEqualTypeOf<
+      () => Promise<SystemInfo & { distro?: string; cpu?: string; usedMemory?: number }>
+    >();
     expectTypeOf(exposedApi.exportDiagnostics).toEqualTypeOf<
-      (
-        options?: Record<string, unknown>
-      ) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>
+      (options?: Record<string, unknown>) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>
     >();
     expectTypeOf(exposedApi.showToast).toEqualTypeOf<
       (
@@ -791,6 +785,9 @@ describe('Preload Bridge Public Contract & Modular Composition (ARC-077.3)', () 
     >();
     expectTypeOf(exposedApi.objectiveDecomposeDraft).toEqualTypeOf<
       (data: { objectiveId: string; taskDescriptionText?: string }) => Promise<unknown>
+    >();
+    expectTypeOf(exposedApi.objectiveGenerateRouteMap).toEqualTypeOf<
+      (objectiveId: string) => Promise<unknown>
     >();
     expectTypeOf(exposedApi.objectiveSaveLayout).toEqualTypeOf<
       (data: { objectiveId: string; layout: unknown }) => Promise<boolean>

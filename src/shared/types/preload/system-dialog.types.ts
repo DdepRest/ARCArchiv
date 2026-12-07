@@ -173,7 +173,11 @@ export interface PreloadDialogApi {
 
 export interface PreloadSystemApi {
   getSystemInfo: () => Promise<
-    SystemInfo & { distro: string; cpu: string; usedMemory: number; gpu?: string }
+    SystemInfo & {
+      distro?: string;
+      cpu?: string;
+      usedMemory?: number;
+    }
   >;
   getSystemMetrics: () => Promise<SystemMetricsPayload>;
   setEcoState: (state: string, reason?: string) => void;

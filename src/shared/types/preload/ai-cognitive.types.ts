@@ -312,13 +312,7 @@ export interface PreloadObjectivesApi {
   objectiveEvaluateHealth: (
     objectiveId: string
   ) => Promise<{ confidence: number; is_off_trajectory: boolean }>;
-  objectiveGenerateRouteMap: (
-    objectiveId: string
-  ) => Promise<{
-    nodes: Array<Record<string, unknown>>;
-    edges: Array<Record<string, unknown>>;
-    [key: string]: unknown;
-  } | null>;
+  objectiveGenerateRouteMap: (objectiveId: string) => Promise<unknown>;
   objectiveApproveRoute: (data: { objectiveId: string; changes?: unknown }) => Promise<unknown>;
   objectiveModifyRoute: (data: { objectiveId: string; changes: unknown }) => Promise<unknown>;
   objectiveDeclineRoute: (data: { objectiveId: string }) => Promise<unknown>;
