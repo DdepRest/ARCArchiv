@@ -152,7 +152,27 @@ export const useSystemStore = defineStore('system', {
     },
     async initialize() {
       if (window.api) {
-        this.info = await window.api.getSystemInfo();
+        const rawInfo = await window.api.getSystemInfo();
+        if (
+          rawInfo &&
+          typeof rawInfo === 'object' &&
+          typeof rawInfo.os === 'string' &&
+          typeof rawInfo.arch === 'string' &&
+          typeof rawInfo.cores === 'number' &&
+          typeof rawInfo.memory === 'number'
+        ) {
+          this.info = {
+            ...rawInfo,
+            distro: typeof rawInfo.distro === 'string' ? rawInfo.distro : '',
+            cpu: typeof rawInfo.cpu === 'string' ? rawInfo.cpu : '',
+            usedMemory:
+              typeof rawInfo.usedMemory === 'number' && Number.isFinite(rawInfo.usedMemory)
+                ? rawInfo.usedMemory
+                : 0
+          };
+        } else {
+          this.info = null;
+        }
         await this.refreshModulesStatus();
         await this.fetchMetricsNow();
         this.startPolling();

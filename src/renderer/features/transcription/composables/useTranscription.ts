@@ -323,9 +323,10 @@ export function useTranscription() {
   const detectGpu = async () => {
     try {
       if (window.api?.getSystemInfo) {
-        const info = await window.api.getSystemInfo();
+        const info: unknown = await window.api.getSystemInfo();
         if (!isMounted) return;
-        const resolved = resolveDefaultDeviceFromGpuName(info?.gpu);
+        const legacyGpu = typeof info === 'object' && info !== null && 'gpu' in info && typeof info.gpu === 'string' ? info.gpu : undefined;
+        const resolved = resolveDefaultDeviceFromGpuName(legacyGpu);
         gpuName.value = resolved.gpuName; selectedDevice.value = resolved.device;
       }
     } catch (err) {

@@ -107,11 +107,20 @@ export function useObjectiveRouteGraph(
     if (window.api && window.api.objectiveGenerateRouteMap) {
       uiStore.setReactorState('route_generation');
       try {
-        const rm = await window.api.objectiveGenerateRouteMap(id);
-        if (rm && rm.nodes) {
+        const rm: unknown = await window.api.objectiveGenerateRouteMap(id);
+        if (
+          typeof rm === 'object' &&
+          rm !== null &&
+          'nodes' in rm &&
+          'edges' in rm &&
+          Array.isArray(rm.nodes) &&
+          Array.isArray(rm.edges)
+        ) {
           routeLayout.applyRouteLayout(rm.nodes, rm.edges);
+          currentRouteMap.value = rm;
+        } else {
+          currentRouteMap.value = null;
         }
-        currentRouteMap.value = rm;
         excludedNodes.value = [];
       } catch (err) {
         console.error("Failed to generate route map:", err);
@@ -131,7 +140,7 @@ export function useObjectiveRouteGraph(
   };
 
   const getOrderChanges = () => {
-    if (!currentRouteMap.value) return [];
+    if (!currentRouteMap.value || !Array.isArray(currentRouteMap.value.nodes)) return [];
     return currentRouteMap.value.nodes
       .filter((n: any) => n.type === 'DECISION' && typeof n.execution_weight === 'number')
       .map((n: any) => ({ id: n.id, weight: n.execution_weight }));
