@@ -29,7 +29,6 @@ export interface AppToastPayload {
   type?: string;
   title?: string;
   duration?: number;
-  [key: string]: any;
 }
 
 export interface DialogSessionFilter {
@@ -37,7 +36,6 @@ export interface DialogSessionFilter {
   trash?: boolean;
   date?: string;
   search?: string;
-  [key: string]: any;
 }
 
 export interface DialogSessionRecord {
@@ -52,7 +50,6 @@ export interface DialogSessionRecord {
   deleted_at?: string | null;
   summary?: string | null;
   tags?: string | null;
-  [key: string]: any;
 }
 
 export interface DialogMessageRecord {
@@ -60,9 +57,8 @@ export interface DialogMessageRecord {
   session_id: number;
   role: string;
   content: string;
-  metadata?: string | Record<string, any> | null;
+  metadata?: string | Record<string, unknown> | null;
   created_at: string;
-  [key: string]: any;
 }
 
 export interface SystemMetricsPayload {
@@ -79,7 +75,6 @@ export interface SystemMetricsPayload {
   cpuTemperature?: number;
   gpuTemperature?: number;
   gpuLoad?: number;
-  [key: string]: any;
 }
 
 export interface DbStatusPayload {
@@ -111,7 +106,6 @@ export interface DbStatusPayload {
     secretsStorageMode?: string;
     unreadableKeysCount?: number;
   };
-  [key: string]: any;
 }
 
 export interface ResetSystemResultPayload {
@@ -161,17 +155,17 @@ export interface PreloadDialogApi {
     sessionId: number,
     role: string,
     content: string,
-    metadata?: Record<string, any> | string | null
+    metadata?: Record<string, unknown> | string | null
   ) => Promise<DialogMessageRecord>;
   dialogUpdateSession: (
     id: number,
-    data: Partial<DialogSessionRecord> & Record<string, any>
-  ) => Promise<any>;
-  dialogDeleteSession: (id: number) => Promise<any>;
-  dialogDeleteMessage: (id: number) => Promise<any>;
+    data: Partial<DialogSessionRecord> & Record<string, unknown>
+  ) => Promise<boolean | { success: boolean }>;
+  dialogDeleteSession: (id: number) => Promise<boolean | { success: boolean }>;
+  dialogDeleteMessage: (id: number) => Promise<boolean | { success: boolean }>;
   dialogGenerateSummary: (
     sessionId: number
-  ) => Promise<string | { success: boolean; summary?: string; error?: string; [key: string]: any }>;
+  ) => Promise<string | { success: boolean; summary?: string; error?: string }>;
   dialogExportSession: (
     sessionId: number
   ) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>;
@@ -179,7 +173,7 @@ export interface PreloadDialogApi {
 
 export interface PreloadSystemApi {
   getSystemInfo: () => Promise<
-    SystemInfo & { distro: string; cpu: string; usedMemory: number; [key: string]: any }
+    SystemInfo & { distro: string; cpu: string; usedMemory: number; gpu?: string }
   >;
   getSystemMetrics: () => Promise<SystemMetricsPayload>;
   setEcoState: (state: string, reason?: string) => void;
@@ -199,7 +193,7 @@ export interface PreloadSystemApi {
     targetFps: string;
     disableVsync: boolean;
   }) => Promise<{ success: boolean; error?: string }>;
-  loadPerfConfig: () => Promise<{ targetFps: string; disableVsync: boolean; [key: string]: any }>;
+  loadPerfConfig: () => Promise<{ targetFps: string; disableVsync: boolean }>;
   writeClipboard: (text: string) => Promise<boolean>;
   clipboard: {
     writeText: (text: string) => Promise<boolean>;
@@ -225,7 +219,7 @@ export interface PreloadSystemApi {
   openDataFolder: () => Promise<{ success: boolean; error?: string }>;
   resetSystem: (options?: { clearModels?: boolean }) => Promise<ResetSystemResultPayload>;
   exportDiagnostics: (
-    options?: Record<string, any>
+    options?: Record<string, unknown>
   ) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>;
   exportDataArchive: () => Promise<{
     success: boolean;
@@ -255,19 +249,37 @@ export interface PreloadTasksFilesApi {
     error?: string;
   }>;
   filesRead: (filePath: string) => Promise<{ success: boolean; content?: string; error?: string }>;
-  tasksList: () => Promise<any[]>;
-  tasksSaveAll: (tasks: any[]) => Promise<boolean>;
-  tasksCreate: (data: any) => Promise<any>;
+  tasksList: () => Promise<Array<Record<string, unknown>>>;
+  tasksSaveAll: (tasks: Array<Record<string, unknown>>) => Promise<boolean>;
+  tasksCreate: (data: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
   tasksComplete: (id: string) => Promise<boolean>;
-  tasksDelete: (id: string) => Promise<any>;
-  tasksUpsert: (task: any) => Promise<{ success: boolean; task?: any; error?: string }>;
+  tasksDelete: (
+    id: string
+  ) => Promise<boolean | { success: boolean; id?: string; error?: string }>;
+  tasksUpsert: (
+    task: Record<string, unknown>
+  ) => Promise<{ success: boolean; task?: Record<string, unknown>; error?: string }>;
   tasksBatchUpsert: (
-    tasks: any[],
+    tasks: Array<Record<string, unknown>>,
     source?: 'renderer' | 'ai_tool' | 'system'
-  ) => Promise<{ success: boolean; tasks: any[]; failed: any[]; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    tasks: Array<Record<string, unknown>>;
+    failed: unknown[];
+    error?: string;
+  }>;
   tasksClearAll: () => Promise<{ success: boolean; error?: string }>;
-  tasksAiDecompose: (data: { taskId: string; taskText: string }) => Promise<TasksAiDecomposeResponse>;
-  onTasksChanged: (callback: (payload: any) => void) => PreloadUnsubscribe;
+  tasksAiDecompose: (data: {
+    taskId: string;
+    taskText: string;
+  }) => Promise<TasksAiDecomposeResponse>;
+  onTasksChanged: (
+    callback: (payload: {
+      source?: string;
+      tasks?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    }) => void
+  ) => PreloadUnsubscribe;
   settingsGetKey: (keyName: string) => Promise<{
     success: boolean;
     value?: string;
@@ -276,7 +288,6 @@ export interface PreloadTasksFilesApi {
     isEncrypted?: boolean;
     warning?: string;
     error?: string;
-    [key: string]: any;
   }>;
   settingsSetKey: (
     keyName: string,
@@ -287,11 +298,9 @@ export interface PreloadTasksFilesApi {
     isEncrypted?: boolean;
     warning?: string;
     error?: string;
-    [key: string]: any;
   }>;
   settingsIsSafeStorageAvailable: () => Promise<{
     available: boolean;
-    security?: Record<string, any>;
-    [key: string]: any;
+    security?: Record<string, unknown>;
   }>;
 }

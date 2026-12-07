@@ -1,5 +1,13 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArcPreloadApi } from '../shared/types/preload';
+import { beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type {
+  AiProviderConfig,
+  ArcPreloadApi,
+  DialogMessageRecord,
+  DialogSessionRecord,
+  PreloadUnsubscribe,
+  SkillRecord,
+  UiToastSeverity
+} from '../shared/types/preload';
 import { plain } from './preload-utils';
 
 let exposedApi: ArcPreloadApi = {} as ArcPreloadApi;
@@ -635,5 +643,157 @@ describe('Preload Bridge Public Contract & Modular Composition (ARC-077.3)', () 
     const invalidResult = await exposedApi.respondApproval('   ', true);
     expect(invalidResult).toEqual({ success: false, error: 'INVALID_PAYLOAD' });
     expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it('enforces compile-time TypeScript contract parity for restored ARC-077.3 catalog signatures', () => {
+    // Dialog domain
+    expectTypeOf(exposedApi.dialogAddMessage).toEqualTypeOf<
+      (
+        sessionId: number,
+        role: string,
+        content: string,
+        metadata?: Record<string, unknown> | string | null
+      ) => Promise<DialogMessageRecord>
+    >();
+    expectTypeOf(exposedApi.dialogUpdateSession).toEqualTypeOf<
+      (
+        id: number,
+        data: Partial<DialogSessionRecord> & Record<string, unknown>
+      ) => Promise<boolean | { success: boolean }>
+    >();
+    expectTypeOf(exposedApi.dialogDeleteSession).toEqualTypeOf<
+      (id: number) => Promise<boolean | { success: boolean }>
+    >();
+    expectTypeOf(exposedApi.dialogDeleteMessage).toEqualTypeOf<
+      (id: number) => Promise<boolean | { success: boolean }>
+    >();
+    expectTypeOf(exposedApi.dialogGenerateSummary).toEqualTypeOf<
+      (
+        sessionId: number
+      ) => Promise<string | { success: boolean; summary?: string; error?: string }>
+    >();
+
+    // System & Tasks/Files domains
+    expectTypeOf(exposedApi.exportDiagnostics).toEqualTypeOf<
+      (
+        options?: Record<string, unknown>
+      ) => Promise<{ success: boolean; filePath?: string; canceled?: boolean; error?: string }>
+    >();
+    expectTypeOf(exposedApi.showToast).toEqualTypeOf<
+      (
+        message: string,
+        type?: UiToastSeverity,
+        duration?: number
+      ) => Promise<{ success: boolean }>
+    >();
+    expectTypeOf(exposedApi.tasksList).toEqualTypeOf<
+      () => Promise<Array<Record<string, unknown>>>
+    >();
+    expectTypeOf(exposedApi.tasksSaveAll).toEqualTypeOf<
+      (tasks: Array<Record<string, unknown>>) => Promise<boolean>
+    >();
+    expectTypeOf(exposedApi.tasksCreate).toEqualTypeOf<
+      (data: Record<string, unknown>) => Promise<Record<string, unknown> | null>
+    >();
+    expectTypeOf(exposedApi.tasksDelete).toEqualTypeOf<
+      (id: string) => Promise<boolean | { success: boolean; id?: string; error?: string }>
+    >();
+    expectTypeOf(exposedApi.tasksUpsert).toEqualTypeOf<
+      (
+        task: Record<string, unknown>
+      ) => Promise<{ success: boolean; task?: Record<string, unknown>; error?: string }>
+    >();
+    expectTypeOf(exposedApi.tasksBatchUpsert).toEqualTypeOf<
+      (
+        tasks: Array<Record<string, unknown>>,
+        source?: 'renderer' | 'ai_tool' | 'system'
+      ) => Promise<{
+        success: boolean;
+        tasks: Array<Record<string, unknown>>;
+        failed: unknown[];
+        error?: string;
+      }>
+    >();
+
+    // TTS, Voice/STT & Transcription domains
+    expectTypeOf(exposedApi.restartTtsServer).toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf(exposedApi.reloadTtsDictionaries).toEqualTypeOf<
+      () => Promise<{ success: boolean; data?: Record<string, unknown>; error?: string }>
+    >();
+    expectTypeOf(exposedApi.getTtsPresets).toEqualTypeOf<
+      () => Promise<Array<Record<string, unknown>>>
+    >();
+    expectTypeOf(exposedApi.onWake).toEqualTypeOf<(callback: () => void) => PreloadUnsubscribe>();
+    expectTypeOf(exposedApi.getCacheStats).toEqualTypeOf<
+      () => Promise<{
+        entries: number;
+        sizeBytes: number;
+        hits: number;
+        misses: number;
+        evictions: number;
+      }>
+    >();
+    expectTypeOf(exposedApi.finishCalibration).toEqualTypeOf<
+      (audioBuffer: unknown) => Promise<{ ok?: boolean; success?: boolean }>
+    >();
+    expectTypeOf(exposedApi.transcriptionTranscribeWhisper).toEqualTypeOf<
+      (
+        modelName: string,
+        samples: Float32Array,
+        device?: string
+      ) => Promise<{ success: boolean; result?: unknown; error?: string }>
+    >();
+
+    // AI, Memory/Skills & Objectives domains
+    expectTypeOf(exposedApi.aiRequest).toEqualTypeOf<
+      (
+        text: string,
+        context: unknown[],
+        reqId: string,
+        settings?: Record<string, unknown>
+      ) => Promise<string | { success: boolean; error?: string }>
+    >();
+    expectTypeOf(exposedApi.aiPrefillPartial).toEqualTypeOf<
+      (payload: {
+        partialText: string;
+        context?: unknown[];
+        settings?: Record<string, unknown>;
+        utteranceId?: string;
+      }) => Promise<unknown>
+    >();
+    expectTypeOf(exposedApi.getAiPrefillStats).toEqualTypeOf<
+      () => Promise<Record<string, unknown>>
+    >();
+    expectTypeOf(exposedApi.clearLlmCache).toEqualTypeOf<
+      () => Promise<{ deleted?: number } | void>
+    >();
+    expectTypeOf(exposedApi.getAiProviders).toEqualTypeOf<() => Promise<AiProviderConfig[]>>();
+    expectTypeOf(exposedApi.saveAiProvider).toEqualTypeOf<
+      (
+        provider: AiProviderConfig
+      ) => Promise<{ success: boolean; storageMode?: string; error?: string }>
+    >();
+    expectTypeOf(exposedApi.skillsList).toEqualTypeOf<() => Promise<SkillRecord[]>>();
+    expectTypeOf(exposedApi.macrosSave).toEqualTypeOf<
+      (
+        id: string,
+        data: Record<string, unknown>
+      ) => Promise<boolean | { success: boolean; error?: string }>
+    >();
+    expectTypeOf(exposedApi.macrosLoad).toEqualTypeOf<
+      (id: string) => Promise<({ name?: string; description?: string } & Record<string, unknown>) | null>
+    >();
+    expectTypeOf(exposedApi.objectiveDecompose).toEqualTypeOf<
+      (data: {
+        objectiveId: string;
+        taskDescriptionText: string;
+      }) => Promise<{ success: boolean; draft: unknown }>
+    >();
+    expectTypeOf(exposedApi.objectiveDecomposeDraft).toEqualTypeOf<
+      (data: { objectiveId: string; taskDescriptionText?: string }) => Promise<unknown>
+    >();
+    expectTypeOf(exposedApi.objectiveSaveLayout).toEqualTypeOf<
+      (data: { objectiveId: string; layout: unknown }) => Promise<boolean>
+    >();
   });
 });

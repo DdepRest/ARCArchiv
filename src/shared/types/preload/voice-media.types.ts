@@ -40,16 +40,15 @@ export interface VoiceSetupOptions {
   includeTts?: boolean;
 }
 
-export type VoiceSetupStatusPayload = Record<string, any>;
+export type VoiceSetupStatusPayload = Record<string, unknown>;
 
 export interface TtsServerStatusPayload {
   status: string;
   port?: number | null;
   online?: boolean;
   integrity?: PythonBundleIntegrityReport | null;
-  dependencies?: any;
-  dictionaries?: any;
-  [key: string]: any;
+  dependencies?: unknown;
+  dictionaries?: unknown;
 }
 
 export interface SttModelItem {
@@ -85,9 +84,13 @@ export interface PreloadTtsApi {
   cancelVoiceSetup: () => Promise<VoiceSetupStatusPayload>;
   onVoiceSetupProgress: (callback: (data: VoiceSetupStatusPayload) => void) => PreloadUnsubscribe;
   getTtsServerStatus: () => Promise<TtsServerStatusPayload>;
-  restartTtsServer: () => Promise<any>;
-  reloadTtsDictionaries: () => Promise<any>;
-  getTtsPresets: () => Promise<any[]>;
+  restartTtsServer: () => Promise<void>;
+  reloadTtsDictionaries: () => Promise<{
+    success: boolean;
+    data?: Record<string, unknown>;
+    error?: string;
+  }>;
+  getTtsPresets: () => Promise<Array<Record<string, unknown>>>;
   getTtsTier: () => Promise<string>;
 }
 
@@ -130,14 +133,13 @@ export interface PreloadVoiceSttApi {
     status?: string;
     modelLoaded?: boolean;
     lastError?: string | null;
-    [key: string]: any;
   }>;
   setSttEngine: (
     engine: 'gigaam' | 'legacy'
   ) => Promise<{ success: boolean; engine: 'gigaam' | 'legacy' }>;
   reloadStt: (
     modelName?: string
-  ) => Promise<{ success: boolean; ready?: boolean; error?: string }>;
+  ) => Promise<{ success?: boolean; ready?: boolean; error?: string }>;
   switchSttModel: (
     modelId: string
   ) => Promise<{ success?: boolean; ready: boolean; error?: string }>;
@@ -163,20 +165,36 @@ export interface PreloadVoiceSttApi {
     cb: (p: { bytes: number; total: number }) => void
   ) => PreloadUnsubscribe;
   onSttModelsUpdated: (
-    cb: (data: SttModelItem[] | SttModelsListPayload | any) => void
+    cb: (data: SttModelItem[] | SttModelsListPayload) => void
   ) => PreloadUnsubscribe;
   onSttFallback: (cb: (info: { model: string; message: string }) => void) => PreloadUnsubscribe;
   onSttReady: (cb: (data: { model: string }) => void) => PreloadUnsubscribe;
   onSttEngineReady: (cb: (data: { engine: string }) => void) => PreloadUnsubscribe;
-  getAdaptiveState: () => Promise<{ currentTier: string; manualPreset: string | null; [key: string]: any }>;
-  forceTier: (tierName: string) => Promise<{ success: boolean; [key: string]: any }>;
-  addProcess: (name: string, path?: string) => Promise<{ success: boolean; [key: string]: any }>;
-  getCacheStats: () => Promise<any>;
-  clearAudioCache: () => Promise<any>;
-  clearCache: () => Promise<any>;
-  startCalibration: () => Promise<any>;
-  finishCalibration: (audioBuffer: any) => Promise<any>;
-  resetCalibration: () => Promise<any>;
+  getAdaptiveState: () => Promise<{ currentTier: string; manualPreset: string | null }>;
+  forceTier: (tierName: string) => Promise<{ success: boolean }>;
+  addProcess: (name: string, path?: string) => Promise<{ success: boolean }>;
+  getCacheStats: () => Promise<{
+    entries: number;
+    sizeBytes: number;
+    hits: number;
+    misses: number;
+    evictions: number;
+  }>;
+  clearAudioCache: () => Promise<{
+    success: boolean;
+    clearedCount?: number;
+    freedBytes?: number;
+    error?: string;
+  }>;
+  clearCache: () => Promise<{
+    success: boolean;
+    clearedCount?: number;
+    freedBytes?: number;
+    error?: string;
+  }>;
+  startCalibration: () => Promise<{ success: boolean }>;
+  finishCalibration: (audioBuffer: unknown) => Promise<{ ok?: boolean; success?: boolean }>;
+  resetCalibration: () => Promise<{ ok?: boolean; success?: boolean }>;
 }
 
 export interface PreloadMediaVkApi {
@@ -207,7 +225,7 @@ export interface PreloadTranscriptionApi {
     modelName: string,
     samples: Float32Array,
     device?: string
-  ) => Promise<{ success: boolean; result?: any; error?: string }>;
+  ) => Promise<{ success: boolean; result?: unknown; error?: string }>;
   transcriptionSendAudioChunk: (
     sessionId: string,
     chunk: ArrayBuffer,
@@ -218,7 +236,7 @@ export interface PreloadTranscriptionApi {
     modelName: string,
     sessionId: string,
     device?: string
-  ) => Promise<{ success: boolean; result?: any; error?: string }>;
+  ) => Promise<{ success: boolean; result?: unknown; error?: string }>;
   transcriptionTranscribeGemini: (
     base64Data: string,
     mimeType: string

@@ -17,48 +17,64 @@ export interface AiChunkEventPayload {
   chunk: string;
   done: boolean;
   reqId: string;
-  [key: string]: any;
 }
 
 export interface AiProviderConfig {
   id: string;
   name: string;
-  type: 'local' | 'cloud' | string;
-  endpoint?: string;
+  type: 'local' | 'cloud';
+  endpoint: string;
   apiKey?: string;
   baseUrl?: string;
   model: string;
-  enabled?: boolean;
-  priority?: number;
-  [key: string]: any;
+  selectedModels?: string[];
+  routingStrategy?: 'smart_route' | 'fallback' | 'ensemble';
+  priority: number;
+  maxTokens: number;
+  temperature: number;
+  enabled: boolean;
+  isExclusive?: boolean;
+  modelsUpdatedAt?: number;
+  modelsFetchError?: string;
+  lastModelsFetchAt?: number;
+  noAuthHeader?: boolean;
 }
 
-export type SkillRecord = any;
-export type MacroSummaryRecord = Record<string, any>;
+export interface SkillRecord {
+  id: string;
+  title: string;
+  desc: string;
+  icon: string;
+  enabled: boolean;
+  triggers: string[];
+  isBuiltIn?: boolean;
+  [key: string]: unknown;
+}
+
+export type MacroSummaryRecord = Record<string, unknown>;
 
 export interface PreloadAiApi {
   aiRequest: (
     text: string,
-    context: any[],
+    context: unknown[],
     reqId: string,
-    settings?: any
-  ) => Promise<any>;
-  abortAiRequest: () => Promise<{ success: boolean; [key: string]: any }>;
+    settings?: Record<string, unknown>
+  ) => Promise<string | { success: boolean; error?: string }>;
+  abortAiRequest: () => Promise<{ success: boolean }>;
   aiPrefillPartial: (payload: {
     partialText: string;
-    context?: any[];
-    settings?: any;
+    context?: unknown[];
+    settings?: Record<string, unknown>;
     utteranceId?: string;
-  }) => Promise<any>;
-  aiCancelPrefill: (reason?: string) => Promise<{ success: boolean; [key: string]: any }>;
-  getAiPrefillStats: () => Promise<any>;
+  }) => Promise<unknown>;
+  aiCancelPrefill: (reason?: string) => Promise<{ success: boolean }>;
+  getAiPrefillStats: () => Promise<Record<string, unknown>>;
   getLlmCacheStats: () => Promise<{
     count: number;
     sizeBytes: number;
     oldestCreatedAt: number | null;
-    [key: string]: any;
   }>;
-  clearLlmCache: () => Promise<any>;
+  clearLlmCache: () => Promise<{ deleted?: number } | void>;
   onAiChunk: (callback: (data: AiChunkEventPayload) => void) => PreloadUnsubscribe;
   onAiRouteInfo: (
     callback: (data: {
@@ -66,23 +82,23 @@ export interface PreloadAiApi {
       modelName: string;
       target: 'local' | 'cloud';
       cause: string;
-      [key: string]: any;
+      [key: string]: unknown;
     }) => void
   ) => PreloadUnsubscribe;
   onAiTextCorrected: (
     callback: (data: { originalText: string; correctedText: string }) => void
   ) => PreloadUnsubscribe;
-  getAiProviders: () => Promise<any[]>;
+  getAiProviders: () => Promise<AiProviderConfig[]>;
   getQuarantinedAiProviders: () => Promise<
     Array<{ id: string; name: string; quarantineUntil: number }>
   >;
-  resetAiProviderHealth: (id: string) => Promise<{ success: boolean; [key: string]: any }>;
+  resetAiProviderHealth: (id: string) => Promise<{ success: boolean }>;
   saveAiProvider: (
-    provider: any
-  ) => Promise<{ success: boolean; storageMode?: string; error?: string; [key: string]: any }>;
+    provider: AiProviderConfig
+  ) => Promise<{ success: boolean; storageMode?: string; error?: string }>;
   deleteAiProvider: (id: string) => Promise<{ success: boolean; error?: string }>;
-  testAiConnection: (provider: any) => Promise<{ success: boolean; error?: string }>;
-  getAvailableModels: (provider: any) => Promise<{ models: string[] }>;
+  testAiConnection: (provider: AiProviderConfig) => Promise<{ success: boolean; error?: string }>;
+  getAvailableModels: (provider: AiProviderConfig) => Promise<{ models: string[] }>;
   scanFreeLlm: (host?: string) => Promise<{
     found: boolean;
     host?: string;
@@ -98,8 +114,11 @@ export interface PreloadAiApi {
     modelName?: string,
     force?: boolean
   ) => Promise<{ success: boolean; error?: string }>;
-  cancelBuiltinModelDownload: () => Promise<{ success: boolean; [key: string]: any }>;
-  initializeBuiltinModel: (modelName?: string, settings?: any) => Promise<boolean>;
+  cancelBuiltinModelDownload: () => Promise<{ success: boolean }>;
+  initializeBuiltinModel: (
+    modelName?: string,
+    settings?: Record<string, unknown>
+  ) => Promise<boolean>;
   forceUnloadAiModel: () => Promise<{ success: boolean }>;
   testBuiltinModel: (
     modelName?: string,
@@ -110,8 +129,8 @@ export interface PreloadAiApi {
   logDialog: (
     userText: string,
     arcResponse: string,
-    details?: any
-  ) => Promise<{ success: boolean; error?: string; [key: string]: any }>;
+    details?: Record<string, unknown>
+  ) => Promise<{ success: boolean; error?: string }>;
   analyzeScreenVision: () => Promise<
     string | { success: boolean; text?: string; error?: string }
   >;
@@ -120,14 +139,13 @@ export interface PreloadAiApi {
     mimeType?: string;
     prompt?: string;
   }) => Promise<string | { success: boolean; text?: string; model?: string; error?: string }>;
-  classifyCommand: (text: string, settings?: any) => Promise<string | null>;
+  classifyCommand: (text: string, settings?: Record<string, unknown>) => Promise<string | null>;
   onModelDownloadProgress: (
     callback: (data: {
       bytes_done: number;
       total_bytes: number;
       filename: string;
       error?: string;
-      [key: string]: any;
     }) => void
   ) => PreloadUnsubscribe;
   onLlmFallbackRequired: (
@@ -138,16 +156,15 @@ export interface PreloadAiApi {
       timeoutMs: number;
     }) => void
   ) => PreloadUnsubscribe;
-  approveLlmFallback: () => Promise<{ success: boolean; message?: string; [key: string]: any }>;
-  rejectLlmFallback: () => Promise<{ success: boolean; message?: string; [key: string]: any }>;
+  approveLlmFallback: () => Promise<{ success: boolean; message?: string }>;
+  rejectLlmFallback: () => Promise<{ success: boolean; message?: string }>;
   getActiveModelDownload: () => Promise<{
     modelName: string;
     loadedBytes: number;
     totalBytes: number;
-    [key: string]: any;
   } | null>;
-  cancelBuiltinDownload: () => Promise<{ success: boolean; [key: string]: any }>;
-  resetHfCooldown: () => Promise<{ success: boolean; [key: string]: any }>;
+  cancelBuiltinDownload: () => Promise<{ success: boolean }>;
+  resetHfCooldown: () => Promise<{ success: boolean }>;
   onHfCooldownTick: (
     callback: (data: { remainingSeconds: number }) => void
   ) => PreloadUnsubscribe;
@@ -158,23 +175,23 @@ export interface PreloadAiApi {
 }
 
 export interface PreloadMemorySkillsApi {
-  memoryGetAll: () => Promise<Array<LongTermMemoryEntry & Record<string, any>>>;
+  memoryGetAll: () => Promise<LongTermMemoryEntry[]>;
   memorySearch: (
     query: string,
     category?: MemoryCategory | 'all' | string
-  ) => Promise<Array<LongTermMemoryEntry & Record<string, any>>>;
-  memoryGetByKey: (key: string) => Promise<(LongTermMemoryEntry & Record<string, any>) | null>;
+  ) => Promise<LongTermMemoryEntry[]>;
+  memoryGetByKey: (key: string) => Promise<LongTermMemoryEntry | null>;
   memoryDelete: (id: string) => Promise<{ success: boolean }>;
   memoryUpdate: (
     id: string,
-    updates: any
+    updates: Partial<LongTermMemoryEntry> & Record<string, unknown>
   ) => Promise<{ success: boolean; error?: string }>;
   memoryCreate: (
-    entry: any
-  ) => Promise<{ success: boolean; entry?: any }>;
+    entry: Partial<LongTermMemoryEntry> & Record<string, unknown>
+  ) => Promise<{ success: boolean; entry?: LongTermMemoryEntry }>;
   memoryImport: (
-    items: any[]
-  ) => Promise<{ success: boolean; importedCount?: number; error?: string; [key: string]: any }>;
+    items: Array<Partial<LongTermMemoryEntry> & Record<string, unknown>>
+  ) => Promise<{ success: boolean; importedCount?: number; error?: string }>;
   memoryClearAll: () => Promise<{ success: boolean }>;
   memoryGetStats: () => Promise<{
     totalEntries: number;
@@ -182,8 +199,8 @@ export interface PreloadMemorySkillsApi {
     categories: Record<string, number>;
     recentBehaviorCount: number;
   }>;
-  toolsList: () => Promise<Array<ToolDefinition & Record<string, any>>>;
-  toolsExecute: (name: string, params: any) => Promise<ToolResult>;
+  toolsList: () => Promise<ToolDefinition[]>;
+  toolsExecute: (name: string, params: Record<string, unknown>) => Promise<ToolResult>;
   skillsList: () => Promise<SkillRecord[]>;
   skillsToggle: (id: string) => Promise<boolean>;
   skillsUpdateTriggers: (id: string, triggers: string[]) => Promise<boolean>;
@@ -213,27 +230,32 @@ export interface PreloadMemorySkillsApi {
   }>;
   launcherLaunch: (targetPath: string) => Promise<{ success: boolean; error?: string }>;
   macrosList: () => Promise<MacroSummaryRecord[]>;
-  macrosSave: (id: string, data: any) => Promise<any>;
-  macrosLoad: (id: string) => Promise<any>;
-  macrosDelete: (id: string) => Promise<any>;
-  macrosExecute: (id: string) => Promise<any>;
+  macrosSave: (
+    id: string,
+    data: Record<string, unknown>
+  ) => Promise<boolean | { success: boolean; error?: string }>;
+  macrosLoad: (
+    id: string
+  ) => Promise<({ name?: string; description?: string } & Record<string, unknown>) | null>;
+  macrosDelete: (id: string) => Promise<boolean | { success: boolean; error?: string }>;
+  macrosExecute: (id: string) => Promise<boolean | { success: boolean; error?: string }>;
   onApprovalRequest: (
     callback: (data: {
       id: string;
       actionType: string;
       target: string;
       reason?: string;
-      metadata?: any;
+      metadata?: Record<string, unknown>;
     }) => void
   ) => PreloadUnsubscribe;
   respondApproval: (
     idOrPayload: string | { id: string; approved: boolean },
-    approved?: boolean
+    maybeApproved?: boolean
   ) => Promise<{ success: boolean; error?: string }>;
 }
 
 export interface PreloadObjectivesApi {
-  objectiveGetAll: () => Promise<Array<Objective & Record<string, any>>>;
+  objectiveGetAll: () => Promise<Objective[]>;
   objectiveGetEntropyState: () => Promise<{
     entropy: number;
     state: string;
@@ -246,28 +268,38 @@ export interface PreloadObjectivesApi {
     owner: ObjectiveOwner | string;
     priority: number;
     deadline?: string;
-  }) => Promise<Objective & Record<string, any>>;
+  }) => Promise<Objective>;
   objectiveAddOutcome: (data: {
     objectiveId: string;
     title: string;
     metricName: string;
-    metricSource: MetricSource | any;
+    metricSource: MetricSource | string;
     baseline: number;
     target: number;
-  }) => Promise<Outcome & Record<string, any>>;
-  objectiveGetGraph: () => Promise<{ nodes: any[]; links: any[] }>;
+  }) => Promise<Outcome>;
+  objectiveGetGraph: () => Promise<{
+    nodes: Array<Record<string, unknown>>;
+    links: Array<Record<string, unknown>>;
+  }>;
   objectiveDecompose: (data: {
     objectiveId: string;
     taskDescriptionText: string;
-  }) => Promise<any>;
+  }) => Promise<{ success: boolean; draft: unknown }>;
   objectiveDecomposeDraft: (data: {
     objectiveId: string;
     taskDescriptionText?: string;
-  }) => Promise<any>;
+  }) => Promise<unknown>;
   objectiveGetPendingDraft: (data: {
     objectiveId: string;
-  }) => Promise<{ success: boolean; draft: any | null }>;
-  objectiveApproveDraft: (data: { objectiveId: string; draft?: any }) => Promise<any>;
+  }) => Promise<{ success: boolean; draft: unknown | null }>;
+  objectiveApproveDraft: (data: {
+    objectiveId: string;
+    draft?: unknown;
+  }) => Promise<{
+    success: boolean;
+    committed?: { outcomes?: number; tasks?: number };
+    [key: string]: unknown;
+  }>;
   objectiveUpdateOutcomeValue: (data: {
     outcomeId: string;
     currentValue: number;
@@ -280,10 +312,16 @@ export interface PreloadObjectivesApi {
   objectiveEvaluateHealth: (
     objectiveId: string
   ) => Promise<{ confidence: number; is_off_trajectory: boolean }>;
-  objectiveGenerateRouteMap: (objectiveId: string) => Promise<any>;
-  objectiveApproveRoute: (data: { objectiveId: string; changes?: any }) => Promise<any>;
-  objectiveModifyRoute: (data: { objectiveId: string; changes: any }) => Promise<any>;
-  objectiveDeclineRoute: (data: { objectiveId: string }) => Promise<any>;
+  objectiveGenerateRouteMap: (
+    objectiveId: string
+  ) => Promise<{
+    nodes: Array<Record<string, unknown>>;
+    edges: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  } | null>;
+  objectiveApproveRoute: (data: { objectiveId: string; changes?: unknown }) => Promise<unknown>;
+  objectiveModifyRoute: (data: { objectiveId: string; changes: unknown }) => Promise<unknown>;
+  objectiveDeclineRoute: (data: { objectiveId: string }) => Promise<unknown>;
   objectiveRollback: (data: {
     objectiveId: string;
   }) => Promise<{
@@ -292,23 +330,21 @@ export interface PreloadObjectivesApi {
     skippedActions: number;
     errors: string[];
   }>;
-  objectiveSaveLayout: (data: { objectiveId: string; layout: any }) => Promise<any>;
+  objectiveSaveLayout: (data: { objectiveId: string; layout: unknown }) => Promise<boolean>;
   onRollbackProgress: (
-    callback: (val: { current: number; total: number; message: string; [key: string]: any }) => void
+    callback: (val: { current: number; total: number; message: string }) => void
   ) => PreloadUnsubscribe;
-  decisionGetAll: () => Promise<Array<Decision & Record<string, any>>>;
+  decisionGetAll: () => Promise<Decision[]>;
   decisionCreate: (data: {
     objectiveId: string | null;
     title: string;
     rationale: string;
-  }) => Promise<Decision & Record<string, any>>;
+  }) => Promise<Decision>;
   decisionUpdateStatus: (data: {
     id: string;
     status: DecisionStatusType | string;
   }) => Promise<boolean>;
-  decisionGetArtifacts: () => Promise<Array<Artifact & Record<string, any>>>;
-  decisionGetPredictionNodes: () => Promise<Array<PredictionNode & Record<string, any>>>;
-  decisionGetCoherenceHistory: (
-    limit?: number
-  ) => Promise<Array<CoherenceRecord & Record<string, any>>>;
+  decisionGetArtifacts: () => Promise<Artifact[]>;
+  decisionGetPredictionNodes: () => Promise<PredictionNode[]>;
+  decisionGetCoherenceHistory: (limit?: number) => Promise<CoherenceRecord[]>;
 }
