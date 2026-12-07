@@ -235,27 +235,6 @@ export function useAppRoot() {
 
     checkOllamaModel();
 
-    if (window.api?.onAiModelTelemetry) {
-      unsubModelTelemetry = window.api.onAiModelTelemetry(data => {
-        uiStore.modelTelemetry = data;
-      });
-    }
-
-    if (window.api?.onAiModelUnloaded) {
-      unsubModelUnloaded = window.api.onAiModelUnloaded(() => {
-        uiStore.modelTelemetry = null;
-        uiStore.modelLoadingStatus = null;
-      });
-    }
-
-    if (window.api?.onAiOomWarning) {
-      unsubOomWarning = window.api.onAiOomWarning(data => {
-        alert(
-          `ВНИМАНИЕ! КРИТИЧЕСКАЯ НЕХВАТКА ПАМЯТИ!\nЗагрузка модели ${data.modelName} прервана.\nТребуется: ~${data.requiredMb} MB\nДоступно: ${data.availableMb} MB\n\nПожалуйста, закройте другие программы или выберите меньшую модель.`
-        );
-      });
-    }
-
     if (window.api?.onAiModelLoading) {
       unsubModelLoading = window.api.onAiModelLoading(data => {
         uiStore.modelLoadingStatus = data;
